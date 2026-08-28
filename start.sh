@@ -1,23 +1,21 @@
 #!/bin/bash
 set -e
 
+# Sanitize self from Windows carriage returns if pushed from Windows
+sed -i 's/\r$//' "$0" 2>/dev/null || true
+
 # Install Tailscale
 curl -fsSL https://tailscale.com/install.sh | sh
 
-# Start Tailscale in userspace networking mode
+# Start Tailscale daemon in userspace mode with SOCKS5 proxy enabled
 tailscaled --tun=userspace-networking --socks5-server=localhost:1055 &
 sleep 5
 
-# Connect to Tailscale network
+# Connect node to Tailscale network
 tailscale up --authkey=${TAILSCALE_AUTHKEY} --hostname=render-telegram-bot
 
-# Unset proxy variables for Python so Telegram API connections route normally
-unset HTTP_PROXY
-unset HTTPS_PROXY
-unset ALL_PROXY
-unset http_proxy
-unset https_proxy
-unset all_proxy
+# Prevent proxy variables from hijacking standard Telegram HTTP connections
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 
-# Start your Python application
+# Execute Python bot
 python main.py
