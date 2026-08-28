@@ -18,18 +18,21 @@ class HealthCheckHandler(BaseHTTPRequestHandler):
         self.wfile.write(b"Bot is alive!")
 
     def log_message(self, format, *args):
-        return  # Silence HTTP access logs in Render console
+        return  # Silence logs in Render console
 
 def start_dummy_server():
     port = int(os.environ.get("PORT", 8080))
     server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
     server.serve_forever()
 
-# --- ASYNC MINECRAFT STATUS CHECKER ---
+# --- MINECRAFT STATUS CHECK (ROUTED OVER TAILSCALE SOCKS5) ---
 async def get_server_status():
     try:
-        # Use async_lookup to avoid blocking the Telegram event loop
-        server = await JavaServer.async_lookup(SERVER_IP)
+        # Pass the local Tailscale SOCKS5 proxy directly to the MC server query
+        server = await JavaServer.async_lookup(
+            SERVER_IP, 
+            proxy="socks5://127.0.0.1:1055"
+        )
         status = await server.async_status()
         
         players_online = status.players.online
@@ -48,7 +51,7 @@ async def get_server_status():
             f"⚡ **Latency:** {round(status.latency, 2)} ms"
         )
     except Exception as e:
-        print(f"Error querying server: {e}")
+        print(f"Error querying Minecraft server: {e}")
         return "🔴 **Server is OFFLINE**"
 
 async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -59,14 +62,14 @@ def main():
     if not BOT_TOKEN:
         raise ValueError("BOT_TOKEN environment variable missing.")
 
-    # Start dummy web server thread
+    # Start dummy web server thread for Render health checks
     threading.Thread(target=start_dummy_server, daemon=True).start()
     
-    # Start Telegram Bot
+    # Initialize Application
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("status", status_command))
     
-    print("Bot started successfully on Render Web Service.")
+    print("Bot starting on Render...")
     app.run_polling()
 
 if __name__ == "__main__":
