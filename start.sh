@@ -10,13 +10,17 @@ curl -fsSL "https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE_VERSION}_amd
 tar xzf tailscale.tgz --strip-components=1
 rm tailscale.tgz
 
-# Start Tailscale daemon in userspace mode (using local binary)
-./tailscaled --tun=userspace-networking --socks5-server=localhost:1055 &
+# Start Tailscale daemon in userspace mode with non-root writable paths
+./tailscaled \
+  --tun=userspace-networking \
+  --socks5-server=localhost:1055 \
+  --socket=/tmp/tailscaled.sock \
+  --state=/tmp/tailscaled.state &
+
 sleep 5
 
-# Connect node to Tailscale network (using local binary)
-./tailscale up --authkey=${TAILSCALE_AUTHKEY} --hostname=render-telegram-bot
-
+# Connect node to Tailscale network (must point to the custom socket path)
+./tailscale --socket=/tmp/tailscaled.sock up --authkey=${TAILSCALE_AUTHKEY} --hostname=render-telegram-bot
 # Prevent proxy variables from hijacking standard Telegram HTTP connections
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
 
