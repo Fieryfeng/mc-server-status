@@ -1,14 +1,7 @@
 import os
 import threading
-import socks
-import socket
+import asyncio
 from http.server import HTTPServer, BaseHTTPRequestHandler
-
-# --- CRITICAL: FORCE PYTHON TRAFFIC THROUGH TAILSCALE SOCKS5 ---
-socks.set_default_proxy(socks.SOCKS5, "127.0.0.1", 1055)
-socket.socket = socks.socksocket
-
-# --- REST OF YOUR CODE BELOW ---
 from mcstatus import JavaServer
 from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
@@ -16,6 +9,7 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 SERVER_IP = os.environ.get("SERVER_IP", "100.x.x.x:25565")
 
+# --- DUMMY HTTP SERVER (Keeps Render Free Tier Active) ---
 class HealthCheckHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
@@ -23,16 +17,21 @@ class HealthCheckHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b"Bot is alive!")
 
+    def log_message(self, format, *args):
+        return  # Silence HTTP access logs in Render console
+
 def start_dummy_server():
     port = int(os.environ.get("PORT", 8080))
     server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
     server.serve_forever()
 
-def get_server_status():
+# --- ASYNC MINECRAFT STATUS CHECKER ---
+async def get_server_status():
     try:
-        # Queries the MC server over Tailscale proxy
-        server = JavaServer.lookup(SERVER_IP)
-        status = server.status()
+        # Use async_lookup to avoid blocking the Telegram event loop
+        server = await JavaServer.async_lookup(SERVER_IP)
+        status = await server.async_status()
+        
         players_online = status.players.online
         max_players = status.players.max
         
@@ -53,15 +52,17 @@ def get_server_status():
         return "🔴 **Server is OFFLINE**"
 
 async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    msg = get_server_status()
+    msg = await get_server_status()
     await update.message.reply_text(msg, parse_mode="Markdown")
 
 def main():
     if not BOT_TOKEN:
         raise ValueError("BOT_TOKEN environment variable missing.")
 
+    # Start dummy web server thread
     threading.Thread(target=start_dummy_server, daemon=True).start()
     
+    # Start Telegram Bot
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("status", status_command))
     
