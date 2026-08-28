@@ -17,12 +17,11 @@ rm tailscale.tgz
   --socket=/tmp/tailscaled.sock \
   --state=/tmp/tailscaled.state &
 
-sleep 5
-
-# Connect node to Tailscale network (must point to the custom socket path)
-./tailscale --socket=/tmp/tailscaled.sock up --authkey=${TAILSCALE_AUTHKEY} --hostname=render-telegram-bot
-# Prevent proxy variables from hijacking standard Telegram HTTP connections
-unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+for i in {1..10}; do
+  ./tailscale --socket=/tmp/tailscaled.sock up --authkey=${TAILSCALE_AUTHKEY} --hostname=render-telegram-bot && break
+  echo "Tailscale is warming up... retrying in 3 seconds ($i/10)"
+  sleep 3
+done
 
 # Execute Python main script cleanly
 python main.py
