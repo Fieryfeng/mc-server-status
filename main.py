@@ -1,13 +1,27 @@
 import os
-import asyncio
+import threading
+from http.server import HTTPServer, BaseHTTPRequestHandler
 from mcstatus import JavaServer
 from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 
 BOT_TOKEN = os.environ.get("7802924512:AAG1gX9_IlBcn3ksrGND-Puogvd10qI9Ik8")
-CHAT_ID = os.environ.get("-5538952554")
-SERVER_IP = os.environ.get("SERVER_IP", "100.64.0.67:25565")  # Tailscale IP of your host PC
+SERVER_IP = os.environ.get("SERVER_IP", "100.64.0.67:25565")
 
+# --- DUMMY HTTP SERVER (Keeps Render Free Tier Happy) ---
+class HealthCheckHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-type", "text/html")
+        self.end_headers()
+        self.wfile.write(b"Bot is alive!")
+
+def start_dummy_server():
+    port = int(os.environ.get("PORT", 8080))
+    server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
+    server.serve_forever()
+
+# --- MINECRAFT BOT LOGIC ---
 def get_server_status():
     try:
         server = JavaServer.lookup(SERVER_IP)
@@ -37,11 +51,15 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def main():
     if not BOT_TOKEN:
         raise ValueError("BOT_TOKEN environment variable missing.")
-        
+
+    # Run the dummy web server in a separate thread
+    threading.Thread(target=start_dummy_server, daemon=True).start()
+    
+    # Start Telegram Bot
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("status", status_command))
     
-    print("Bot started successfully on Render.")
+    print("Bot started successfully on Render Web Service.")
     app.run_polling()
 
 if __name__ == "__main__":
