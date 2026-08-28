@@ -1,6 +1,8 @@
 import os
 import threading
 import asyncio
+import socket
+import socks
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from mcstatus import JavaServer
 from telegram import Update
@@ -9,31 +11,52 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 SERVER_IP = os.environ.get("SERVER_IP", "100.x.x.x:25565")
 
-# --- DUMMY HTTP SERVER FOR RENDER HEALTH CHECKS ---
+# --- SMART TAILSCALE ROUTER ---
+# This intercepts connections and ONLY routes Tailscale IPs through the SOCKS5 proxy.
+# This prevents Telegram's HTTP traffic from getting corrupted by the proxy.
+class TailscaleRoutingSocket(socks.socksocket):
+    def connect(self, address):
+        self._apply_proxy(address)
+        return super().connect(address)
+
+    def connect_ex(self, address):
+        self._apply_proxy(address)
+        return super().connect_ex(address)
+        
+    def _apply_proxy(self, address):
+        if isinstance(address, tuple) and len(address) >= 2:
+            host = address[0]
+            # If the IP starts with 100 (Tailscale IP), route it through Tailscale SOCKS5
+            if isinstance(host, str) and host.startswith("100."):
+                self.set_proxy(socks.SOCKS5, "127.0.0.1", 1055)
+
+# Replace default Python socket with our Smart Router
+socket.socket = TailscaleRoutingSocket
+
+
+# --- DUMMY HTTP SERVER (Keeps Render Free Tier Active) ---
 class HealthCheckHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.send_header("Content-type", "text/html")
         self.end_headers()
-        self.wfile.write(b"Bot status: Running")
+        self.wfile.write(b"Bot is alive!")
 
     def log_message(self, format, *args):
-        return  # Silence HTTP server logs from spamming Render output
+        return  # Silence HTTP server logs
 
 def start_dummy_server():
     port = int(os.environ.get("PORT", 8080))
     server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
     server.serve_forever()
 
-# --- ASYNC MINECRAFT STATUS LOGIC ---
-async def get_server_status():
+
+# --- MINECRAFT STATUS CHECKER (Sync version, routed by our Smart Router) ---
+def get_server_status_sync():
     try:
-        # Route through Tailscale userspace SOCKS5 proxy on port 1055
-        server = await JavaServer.async_lookup(
-            SERVER_IP, 
-            proxy="socks5://127.0.0.1:1055"
-        )
-        status = await server.async_status()
+        # Notice we removed the proxy= arg. The Smart Router handles it automatically!
+        server = JavaServer.lookup(SERVER_IP)
+        status = server.status()
         
         players_online = status.players.online
         max_players = status.players.max
@@ -54,19 +77,21 @@ async def get_server_status():
         print(f"Error querying Minecraft server: {e}")
         return "🔴 **Server is OFFLINE**"
 
+
 # --- TELEGRAM COMMAND HANDLER ---
 async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    msg = await get_server_status()
+    # We run the check in a background thread so it doesn't freeze the Telegram bot
+    msg = await asyncio.to_thread(get_server_status_sync)
     await update.message.reply_text(msg, parse_mode="Markdown")
 
 def main():
     if not BOT_TOKEN:
         raise ValueError("BOT_TOKEN environment variable missing.")
 
-    # Run health check web server in daemon thread
+    # Start health check web server in a background thread
     threading.Thread(target=start_dummy_server, daemon=True).start()
     
-    # Initialize Application
+    # Initialize Telegram Application
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("status", status_command))
     
