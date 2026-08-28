@@ -5,8 +5,8 @@ from mcstatus import JavaServer
 from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 
-BOT_TOKEN = os.environ.get("7802924512:AAG1gX9_IlBcn3ksrGND-Puogvd10qI9Ik8")
-SERVER_IP = os.environ.get("SERVER_IP", "100.64.0.67:25565")
+BOT_TOKEN = os.environ.get("BOT_TOKEN")
+SERVER_IP = os.environ.get("SERVER_IP", "100.x.x.x:25565")
 
 # --- DUMMY HTTP SERVER (Keeps Render Free Tier Happy) ---
 class HealthCheckHandler(BaseHTTPRequestHandler):
