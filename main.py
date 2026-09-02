@@ -96,20 +96,24 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(msg, parse_mode="Markdown")
 
 async def coords_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    locations = load_locations()
-    if not locations:
-        await update.message.reply_text("📍 No coordinates found in `locations.json`!", parse_mode="Markdown")
-        return
-    
-    msg = "📍 **Minecraft World Coordinates**\n\n"
-    for name, data in locations.items():
-        dim = data.get("dim", "Overworld")
-        dim_emoji = "🌍" if dim.lower() == "overworld" else ("🔥" if dim.lower() == "nether" else "🌌")
-        msg += f"{dim_emoji} **{name}** ({dim})\n"
-        msg += f"   `X: {data.get('x', 0)} | Y: {data.get('y', 0)} | Z: {data.get('z', 0)}`\n\n"
-    
-    await update.message.reply_text(msg, parse_mode="Markdown")
-    
+    try:
+        locations = load_locations()
+        if not locations:
+            await update.message.reply_text("📍 No coordinates found in <code>locations.json</code>! Make sure the file exists in your repository.", parse_mode="HTML")
+            return
+        
+        msg = "📍 <b>Minecraft World Coordinates</b>\n\n"
+        for name, data in locations.items():
+            dim = data.get("dim", "Overworld")
+            dim_emoji = "🌍" if dim.lower() == "overworld" else ("🔥" if dim.lower() == "nether" else "🌌")
+            msg += f"{dim_emoji} <b>{name}</b> ({dim})\n"
+            msg += f"   <code>X: {data.get('x', 0)} | Y: {data.get('y', 0)} | Z: {data.get('z', 0)}</code>\n\n"
+        
+        await update.message.reply_text(msg, parse_mode="HTML")
+    except Exception as e:
+        print(f"Error in coords_command: {e}")
+        await update.message.reply_text(f"❌ Error loading coords: <code>{e}</code>", parse_mode="HTML")
+        
 def main():
     if not BOT_TOKEN:
         raise ValueError("BOT_TOKEN environment variable missing.")
