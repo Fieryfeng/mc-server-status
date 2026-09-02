@@ -10,6 +10,7 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 SERVER_IP = os.environ.get("SERVER_IP", "100.x.x.x:25565")
+LOCATIONS_FILE = "locations.json"
 
 # --- SMART TAILSCALE ROUTER ---
 # This intercepts connections and ONLY routes Tailscale IPs through the SOCKS5 proxy.
@@ -50,6 +51,16 @@ def start_dummy_server():
     server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
     server.serve_forever()
 
+# --- READ-ONLY LOCATION HELPER ---
+def load_locations():
+    if not os.path.exists(LOCATIONS_FILE):
+        return {}
+    try:
+        with open(LOCATIONS_FILE, "r") as f:
+            return json.load(f)
+    except Exception as e:
+        print(f"Error reading {LOCATIONS_FILE}: {e}")
+        return {}
 
 # --- MINECRAFT STATUS CHECKER (Sync version, routed by our Smart Router) ---
 def get_server_status_sync():
@@ -84,6 +95,21 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = await asyncio.to_thread(get_server_status_sync)
     await update.message.reply_text(msg, parse_mode="Markdown")
 
+async def coords_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    locations = load_locations()
+    if not locations:
+        await update.message.reply_text("📍 No coordinates found in `locations.json`!", parse_mode="Markdown")
+        return
+    
+    msg = "📍 **Minecraft World Coordinates**\n\n"
+    for name, data in locations.items():
+        dim = data.get("dim", "Overworld")
+        dim_emoji = "🌍" if dim.lower() == "overworld" else ("🔥" if dim.lower() == "nether" else "🌌")
+        msg += f"{dim_emoji} **{name}** ({dim})\n"
+        msg += f"   `X: {data.get('x', 0)} | Y: {data.get('y', 0)} | Z: {data.get('z', 0)}`\n\n"
+    
+    await update.message.reply_text(msg, parse_mode="Markdown")
+    
 def main():
     if not BOT_TOKEN:
         raise ValueError("BOT_TOKEN environment variable missing.")
