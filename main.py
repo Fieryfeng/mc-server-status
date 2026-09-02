@@ -10,7 +10,8 @@ from telegram.ext import Application, CommandHandler, ContextTypes
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN")
 SERVER_IP = os.environ.get("SERVER_IP", "100.x.x.x:25565")
-LOCATIONS_FILE = "locations.json"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+LOCATIONS_FILE = os.path.join(BASE_DIR, "locations.json")
 
 # --- SMART TAILSCALE ROUTER ---
 # This intercepts connections and ONLY routes Tailscale IPs through the SOCKS5 proxy.
@@ -51,16 +52,16 @@ def start_dummy_server():
     server = HTTPServer(("0.0.0.0", port), HealthCheckHandler)
     server.serve_forever()
 
-# --- READ-ONLY LOCATION HELPER ---
 def load_locations():
     if not os.path.exists(LOCATIONS_FILE):
-        return {}
-    try:
-        with open(LOCATIONS_FILE, "r") as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"Error reading {LOCATIONS_FILE}: {e}")
-        return {}
+        raise FileNotFoundError(f"File not found at: {LOCATIONS_FILE}")
+    
+    # utf-8-sig automatically strips Windows BOM headers
+    with open(LOCATIONS_FILE, "r", encoding="utf-8-sig") as f:
+        content = f.read().strip()
+        if not content:
+            raise ValueError("locations.json is completely empty (0 bytes).")
+        return json.loads(content)
 
 # --- MINECRAFT STATUS CHECKER (Sync version, routed by our Smart Router) ---
 def get_server_status_sync():
@@ -97,16 +98,11 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def coords_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
-        if not os.path.exists(LOCATIONS_FILE):
-            await update.message.reply_text("❌ locations.json file was not found on the server.")
-            return
-
         locations = load_locations()
         if not locations:
-            await update.message.reply_text("📍 locations.json exists but is empty or contains invalid JSON.")
+            await update.message.reply_text("📍 locations.json was read, but contains no entries ({})!")
             return
         
-        # Plain text formatting - impossible for Telegram to reject
         msg = "📍 Minecraft World Coordinates\n\n"
         for name, data in locations.items():
             dim = data.get("dim", "Overworld")
@@ -117,8 +113,8 @@ async def coords_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text(msg)
 
     except Exception as e:
-        # Sends the exact error message into Telegram instead of staying silent
-        await update.message.reply_text(f"❌ Error executing /coords: {str(e)}")
+        # Returns the exact Python error directly into your Telegram chat
+        await update.message.reply_text(f"❌ Failed to load coordinates:\n{type(e).__name__}: {str(e)}")
         
 def main():
     if not BOT_TOKEN:
