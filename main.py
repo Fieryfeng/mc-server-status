@@ -130,6 +130,7 @@ def main():
     # Initialize Telegram Application
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("status", status_command))
+    app.add_handler(CommandHandler("coords", coords_command))
     
     print("Bot starting polling on Render...")
     app.run_polling()
