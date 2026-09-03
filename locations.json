@@ -17,10 +17,35 @@
         "y": 0,
         "z": 293
     },
-    "Base 大本营": {
+    "Cobblestone 炸石机": {
         "dim": "Overworld",
-        "x": 23,
-        "y": 65,
-        "z": 899
+        "x": 174,
+        "y": 87,
+        "z": 969
     },
+    "Iron 铁农场": {
+        "dim": "Overworld",
+        "x": 190,
+        "y": 50,
+        "z": 933
+    },
+    "Obsidian 黑曜石": {
+        "dim": "Overworld",
+        "x": 393,
+        "y": 141,
+        "z": 1311
+    },
+    "Creeper 苦力怕": {
+        "dim": "Nether",
+        "x": 40,
+        "y": 128,
+        "z": 164
+    },
+    "Tree 炸树机": {
+        "dim": "Overworld",
+        "x": 215,
+        "y": 68,
+        "z": 982
+    }
+
 }
